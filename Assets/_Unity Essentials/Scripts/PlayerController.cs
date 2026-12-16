@@ -1,31 +1,39 @@
+
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-/// <summary>
-/// Moves forward/backward and rotates with WASD/Arrow keys.
-/// </summary>
 public class PlayerController : MonoBehaviour
 {
-    [Tooltip("Forward/back speed (units/sec).")]
     public float speed = 5.0f;
-
-    [Tooltip("Turn speed (degrees/sec).")]
     public float rotationSpeed = 120.0f;
+    public float jumpForce = 6.0f;
 
     private Rigidbody rb;
+    private Collider playerCollider;
+    private bool jumpRequested;
 
     private void Start()
     {
         rb = GetComponent<Rigidbody>();
+        playerCollider = GetComponentInChildren<Collider>();
+    }
 
-        if (rb == null)
+    private void Update()
+    {
+        if (Keyboard.current == null)
+            return;
+
+        if (Keyboard.current.spaceKey.wasPressedThisFrame)
         {
-            Debug.LogWarning("PlayerController needs a Rigidbody.");
+            jumpRequested = true;
         }
     }
 
     private void FixedUpdate()
     {
+        if (rb == null || Keyboard.current == null)
+            return;
+
         Vector2 moveInput = Vector2.zero;
 
         // Forward / backward
@@ -54,11 +62,15 @@ public class PlayerController : MonoBehaviour
             moveInput.x = 1f;
         }
 
-        // Move in the direction the player is facing
+        // Movement while preserving vertical velocity
         Vector3 movement =
-            transform.forward * moveInput.y * speed * Time.fixedDeltaTime;
+            transform.forward * moveInput.y * speed;
 
-        rb.MovePosition(rb.position + movement);
+        rb.linearVelocity = new Vector3(
+            movement.x,
+            rb.linearVelocity.y,
+            movement.z
+        );
 
         // Reverse steering while moving backward
         float turnDirection = moveInput.x;
@@ -75,5 +87,28 @@ public class PlayerController : MonoBehaviour
             Quaternion.Euler(0f, turn, 0f);
 
         rb.MoveRotation(rb.rotation * turnRotation);
+
+        // Jump
+        if (jumpRequested && IsGrounded())
+        {
+            rb.AddForce(Vector3.up * jumpForce,
+                ForceMode.VelocityChange);
+        }
+
+        jumpRequested = false;
+    }
+
+    private bool IsGrounded()
+    {
+        if (playerCollider == null)
+            return false;
+
+        return Physics.Raycast(
+            playerCollider.bounds.center,
+            Vector3.down,
+            playerCollider.bounds.extents.y + 0.15f,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore
+        );
     }
 }
